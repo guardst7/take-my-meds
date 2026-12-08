@@ -46,6 +46,12 @@ Release `0.1.1` hides the install action when running in standalone installed di
 
 Release 0.1.2 updates medication-entry labels and inline examples to map product name, printed strength, form, amount/unit per use, and pharmacy directions to the bottle. It explains that verbatim directions are stored separately from the app schedule, and renames date and restriction fields in plain language. No data model or schedule behavior changed. `node --check src/app.js` passed; `node --test tests/*.test.js` passed 18/18; `npm.cmd run build` passed once with hash `29014db41af440e0` and 12 offline assets; `git diff --check` passed. Physical phone review remains with the owner.
 
+## Automatic update checks
+
+Verification for release 0.1.5: `node --check src/app.js` and `node --check src/update-check.js` passed; `node --test tests/*.test.js` passed 23/23, including offline skip, online check, and waiting-update behavior; `npm.cmd run build` passed with hash `2a5027600293ea05` and 13 offline assets; `git diff --check` passed. Live phone update behavior remains for owner UAT.
+
+Release 0.1.5 starts a non-blocking service worker update check after registration when online, retries when connectivity returns, and reports a non-blocking offline/failure status while continuing on the current cached app. A complete update still uses the existing explicit Install update action. Build and verification results are recorded after the release build.
+
 ## Pharmacy reference fields
 
 Verification for release 0.1.4: `node --check src/app.js` and `node --check src/operations.js` passed; `node --test tests/*.test.js` passed 20/20, including optional pharmacy reference field validation; `npm.cmd run build` passed once with hash `12a65798941132de` and 12 offline assets; `git diff --check` passed. Physical mobile review remains with the owner.
