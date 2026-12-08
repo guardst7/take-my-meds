@@ -1,6 +1,6 @@
 # Take My Meds handoff
 
-Updated December 7, 2026.
+Updated December 8, 2026.
 
 ## Release status
 
@@ -35,3 +35,9 @@ Gate 0 is complete and owner-approved. The owner verified release 0.0.3 updated 
 ## Publication
 
 Release `0.1.0` was committed as `a18e2aa6e3fe4c1eb678c486783a0a2c75f4cb5e` and pushed successfully to `origin/main` on December 7, 2026. The push triggers the existing GitHub Pages workflow. Owner verification of deployed Pages and the installed 0.1.0 update remains pending.
+
+## Mobile install and layout update
+
+Release `0.1.1` hides the install action when running in standalone installed display mode (including iOS `navigator.standalone`) and recalculates visibility when display mode changes. Normal browser tabs retain the install prompt and focused help fallback. The phone layout now uses a compact header, profile card, touch-sized bottom navigation, denser cards, responsive actions, and viewport-safe dialog spacing. The Motorola G Power 2025 / Brave installed app has not yet been physically rechecked; owner UAT is pending.
+
+`node --check src/app.js` passed; `node --test tests/*.test.js` passed 18/18, including tests for standalone display detection, iOS standalone fallback, and ordinary browser tabs. `npm.cmd run build` passed once for 0.1.1 with release hash `643bb6c2de2e375b` and 12 offline assets. `git diff --check` passed. Physical Motorola G Power 2025 / Brave verification is still pending after publication.

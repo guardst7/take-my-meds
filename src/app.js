@@ -4,6 +4,7 @@ import {initialize,createPerson,createTreatment,reviseTreatment,deactivateTreatm
 import {planned,localDate,zonedDayBounds,restrictionWarnings} from './schedule.js';
 import {exportBackup,restoreBackup} from './backup.js';
 import {validateBackup,canonicalDecimal} from './domain.js';
+import {isInstalledDisplay} from './install-state.js';
 
 const $=id=>document.getElementById(id),uid=()=>crypto.randomUUID(),
  esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
@@ -129,7 +130,12 @@ async function checkUpdate(){try{const reg=await navigator.serviceWorker.getRegi
 $('check-update').onclick=checkUpdate;$('apply-update').onclick=()=>waiting?.postMessage({type:'ACTIVATE_UPDATE'});
 navigator.serviceWorker?.addEventListener('controllerchange',()=>location.reload());
 navigator.serviceWorker?.register('./sw.js',{scope:'./'}).then(async()=>{ $('offline-status').textContent='Offline app shell ready';$('offline-detail').textContent='Offline app shell ready. First load requires a network connection.'; }).catch(()=>{$('offline-status').textContent='Offline app shell unavailable';$('offline-detail').textContent='Service worker registration failed.';});
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('install-app').textContent='Install app';});$('install-app').onclick=async()=>{if(!installPrompt){$('install-help').showModal();return;}try{await installPrompt.prompt();await installPrompt.userChoice;}finally{installPrompt=null;}};window.addEventListener('appinstalled',()=>{$('install-status').textContent='App installed';});
+function updateInstallVisibility(){ $('install-app').hidden=isInstalledDisplay(window); }
+updateInstallVisibility();
+window.matchMedia?.('(display-mode: standalone)').addEventListener?.('change',updateInstallVisibility);
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;updateInstallVisibility();});
+$('install-app').onclick=async()=>{if(isInstalledDisplay(window))return;if(!installPrompt){$('install-help').showModal();return;}try{await installPrompt.prompt();await installPrompt.userChoice;}finally{installPrompt=null;}};
+window.addEventListener('appinstalled',()=>{installPrompt=null;updateInstallVisibility();});
 async function boot(){db=await openDatabase();await initialize(db);D.preferences=await all('preferences');activePersonId=D.preferences.find(p=>p.key==='activePersonId')?.value||'';await refresh();show('today');}
 boot().catch(err=>{console.error(err);$('today-list').textContent='Local database unavailable. Existing records were not changed.';});
 window.addEventListener('focus',()=>db&&refresh());document.addEventListener('visibilitychange',()=>{if(!document.hidden&&db)refresh();});setInterval(()=>{if(!document.hidden&&db)render();},60000);
