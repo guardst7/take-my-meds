@@ -19,3 +19,7 @@ For a revision with interval `i`, use the latest effective, nonvoid administrati
 ## As needed and restrictions
 
 As-needed schedules create no automatic occurrences; permit deliberate recording and show the last actual event. User-entered restrictions support an informational comparison only. Minimum interval compares nearest effective nonvoid administrations before and after the proposed timestamp, including retrospective entries. Maximum quantity uses exact decimal addition for compatible units: rolling periods use elapsed hours ending at the proposed time; calendar-day periods use local day boundaries in the revision zone. Incompatible units or insufficient records make the comparison incomplete. Warnings explain the comparison and never prevent accurate event recording or recommend taking medication.
+
+## Directions saved without a reminder schedule
+
+A revision may have no schedule rows when the user saves label directions but does not have confirmed clock times or a matching schedule. This does not mean as-needed. It creates no planned occurrences, reminders, or skips. Actual use remains recordable from the medication list and appears as an unscheduled event in Today and History. Never convert a daily frequency such as “three times a day” into an interval or invented clock times.

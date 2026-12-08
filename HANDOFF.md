@@ -45,3 +45,9 @@ Release `0.1.1` hides the install action when running in standalone installed di
 ## Prescription label terminology
 
 Release 0.1.2 updates medication-entry labels and inline examples to map product name, printed strength, form, amount/unit per use, and pharmacy directions to the bottle. It explains that verbatim directions are stored separately from the app schedule, and renames date and restriction fields in plain language. No data model or schedule behavior changed. `node --check src/app.js` passed; `node --test tests/*.test.js` passed 18/18; `npm.cmd run build` passed once with hash `29014db41af440e0` and 12 offline assets; `git diff --check` passed. Physical phone review remains with the owner.
+
+## Medication with no confirmed reminder times
+
+Verification for release 0.1.3: `node --check src/app.js` and `node --check src/operations.js` passed; `node --test tests/*.test.js` passed 19/19, including validation that an empty schedule set is distinct from As needed; `npm.cmd run build` passed once with hash `126a686055b98384` and 12 offline assets; `git diff --check` passed. The browser IndexedDB integration harness was not rerun for this option.
+
+Release 0.1.3 adds a distinct “Save directions only (no reminder times)” choice, selected by default. A treatment may have zero schedule rows; this differs from As needed and creates no reminders or planned occurrences. Actual use can still be recorded from the medication list and Today. Fixed-time validation now identifies the Times or Days field and explains that a frequency alone does not provide clock times. No medication interval or times are inferred. Build and verification results are recorded after the release build.
