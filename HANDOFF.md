@@ -34,4 +34,4 @@ Gate 0 is complete and owner-approved. The owner verified release 0.0.3 updated 
 
 ## Publication
 
-Release `0.1.0`; commit and push to `main`: pending publication.
+Release `0.1.0` was committed as `a18e2aa6e3fe4c1eb678c486783a0a2c75f4cb5e` and pushed successfully to `origin/main` on December 7, 2026. The push triggers the existing GitHub Pages workflow. Owner verification of deployed Pages and the installed 0.1.0 update remains pending.
