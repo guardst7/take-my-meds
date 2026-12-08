@@ -46,6 +46,12 @@ Release `0.1.1` hides the install action when running in standalone installed di
 
 Release 0.1.2 updates medication-entry labels and inline examples to map product name, printed strength, form, amount/unit per use, and pharmacy directions to the bottle. It explains that verbatim directions are stored separately from the app schedule, and renames date and restriction fields in plain language. No data model or schedule behavior changed. `node --check src/app.js` passed; `node --test tests/*.test.js` passed 18/18; `npm.cmd run build` passed once with hash `29014db41af440e0` and 12 offline assets; `git diff --check` passed. Physical phone review remains with the owner.
 
+## Pharmacy reference fields
+
+Verification for release 0.1.4: `node --check src/app.js` and `node --check src/operations.js` passed; `node --test tests/*.test.js` passed 20/20, including optional pharmacy reference field validation; `npm.cmd run build` passed once with hash `12a65798941132de` and 12 offline assets; `git diff --check` passed. Physical mobile review remains with the owner.
+
+Release 0.1.4 adds optional pharmacy name, prescription (Rx) number, and pharmacy phone fields to each medication treatment revision. These fields are profile/treatment-specific rather than part of the shared medication definition, display on the medication card, and are carried through existing backup/export. Phone links are rendered as `tel:` only for validated numeric phone values. No database schema migration is needed. Build and verification results are recorded after the release build.
+
 ## Medication with no confirmed reminder times
 
 Verification for release 0.1.3: `node --check src/app.js` and `node --check src/operations.js` passed; `node --test tests/*.test.js` passed 19/19, including validation that an empty schedule set is distinct from As needed; `npm.cmd run build` passed once with hash `126a686055b98384` and 12 offline assets; `git diff --check` passed. The browser IndexedDB integration harness was not rerun for this option.

@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {addDecimal,compareDecimal,canonicalDecimal,validateSchedule,validateScheduleSet,validateBackup} from '../src/domain.js';
+import {addDecimal,compareDecimal,canonicalDecimal,validateSchedule,validateScheduleSet,validPrescriptionReferences,validateBackup} from '../src/domain.js';
 import {planned,zonedDayBounds,localDate,restrictionWarnings} from '../src/schedule.js';
 test('decimal quantities add exactly and canonically',()=>{assert.equal(addDecimal('0.1','0.2'),'0.3');assert.equal(addDecimal('12.99','0.01'),'13');});
 test('decimal inputs normalize and compare without floating point',()=>{assert.equal(canonicalDecimal('0002.5000'),'2.5');assert.equal(canonicalDecimal('.125'),'0.125');assert.equal(compareDecimal('2.999999999999','3'),-1);});
+test('optional pharmacy and Rx references accept plain bounded text',()=>{assert.equal(validPrescriptionReferences({pharmacyName:'Walgreens',prescriptionNumber:'2397112-05704',pharmacyPhone:'555-0100'}),true);assert.equal(validPrescriptionReferences({pharmacyName:null,prescriptionNumber:null,pharmacyPhone:null}),true);assert.equal(validPrescriptionReferences({prescriptionNumber:{value:'bad'}}),false);});
 test('as needed creates no automatic occurrence',()=>{assert.deepEqual(planned({scheduleId:'s',type:'asNeeded'},{},0,86400000),[]);});
 test('an empty schedule set is valid and distinct from as-needed',()=>{assert.equal(validateScheduleSet([]),true);assert.equal(validateScheduleSet([{scheduleId:'s',revisionId:'r',type:'asNeeded'}]),true);});
 test('fixed interval is elapsed time across midnight',()=>{const anchor=Date.UTC(2026,0,1,23),p=planned({scheduleId:'s',type:'fixedInterval',anchorTime:anchor,intervalMinutes:120},{timeZone:'UTC',effectiveFrom:anchor,startDate:'2026-01-01',endDate:null},anchor,anchor+5*3600000);assert.deepEqual(p.map(x=>x.plannedTime),[anchor,anchor+7200000,anchor+14400000]);});
