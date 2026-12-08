@@ -48,6 +48,10 @@ Release 0.1.2 updates medication-entry labels and inline examples to map product
 
 ## Automatic update checks
 
+Verification for release 0.1.6: `node --check src/app.js` passed; `node --test tests/*.test.js` passed 23/23; `npm.cmd run build` passed once with hash `d3a2cc9391337c8f` and 13 offline assets; `git diff --check` passed.
+
+Release 0.1.6 removes the redundant manual Check for updates button. The startup/online automatic check remains, and Install update appears when a complete update is ready. Build and verification results are recorded after the release build.
+
 Verification for release 0.1.5: `node --check src/app.js` and `node --check src/update-check.js` passed; `node --test tests/*.test.js` passed 23/23, including offline skip, online check, and waiting-update behavior; `npm.cmd run build` passed with hash `2a5027600293ea05` and 13 offline assets; `git diff --check` passed. Live phone update behavior remains for owner UAT.
 
 Release 0.1.5 starts a non-blocking service worker update check after registration when online, retries when connectivity returns, and reports a non-blocking offline/failure status while continuing on the current cached app. A complete update still uses the existing explicit Install update action. Build and verification results are recorded after the release build.
