@@ -2,6 +2,12 @@
 
 Updated December 8, 2026.
 
+## Profile creation correction
+
+Release 0.1.9 tracks whether the profile dialog is explicitly in add or rename mode instead of deciding from a hidden form field that can retain stale state. Add profile therefore creates and selects a separate profile; rename continues to retain the existing person ID and linked records.
+
+Verification for release 0.1.9: `node --check src/app.js` passed; `node --test tests/*.test.js` passed 23/23; `npm.cmd run build` passed once with hash `76259769771139c8` and 13 offline assets; `git diff --check` passed. This focused correction uses explicit add/rename dialog state; no browser device check was performed.
+
 ## Release status
 
 Gate 0 is complete and owner-approved. The owner verified release 0.0.3 updated the installed PWA on a physical device and preserved its synthetic marker. This implementation uses the corrected architecture approved in the supplied planning document. Release 0.1.0 is the first usable UAT release.
