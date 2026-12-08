@@ -1,6 +1,6 @@
 # Take My Meds
 
-Take My Meds is an offline-first personal medication and treatment tracker. It is an organizational tool, not a medical decision system. Release 0.1.7 provides local profiles, treatment schedules, actual-use records, history, restrictions, backup and restore, and foreground reminders.
+Take My Meds is an offline-first personal medication and treatment tracker. It is an organizational tool, not a medical decision system. Release 0.1.8 provides local profiles, treatment schedules, actual-use records, history, restrictions, backup and restore, and foreground reminders.
 
 ## Development
 

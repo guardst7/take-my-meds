@@ -32,7 +32,7 @@ function render(){
  select.replaceChildren(...people.map(p=>new Option(p.displayName,p.personId)));
  if(people.some(p=>p.personId===previous))select.value=previous;else select.value=people[0]?.personId||'';
  activePersonId=select.value;
- $('profile-label').hidden=people.length<=1;$('single-profile').hidden=people.length!==1;$('single-profile').textContent=people[0]?.displayName||'';$('add-profile').hidden=false;
+ $('profile-label').hidden=false;$('add-profile').hidden=false;
  const rows=treatmentRows(),now=Date.now(),occurrences=rows.flatMap(({t,r})=>D.schedules.filter(s=>s.revisionId===r.revisionId).flatMap(s=>{
    const [from,to]=s.type==='actualInterval'?[0,now+86400000]:zonedDayBounds(now,r.timeZone);
    const actuals=actualsForTreatment(t.treatmentId).filter(a=>a.status==='recorded');

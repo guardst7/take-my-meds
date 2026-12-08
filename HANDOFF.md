@@ -46,6 +46,12 @@ Release `0.1.1` hides the install action when running in standalone installed di
 
 Release 0.1.2 updates medication-entry labels and inline examples to map product name, printed strength, form, amount/unit per use, and pharmacy directions to the bottle. It explains that verbatim directions are stored separately from the app schedule, and renames date and restriction fields in plain language. No data model or schedule behavior changed. `node --check src/app.js` passed; `node --test tests/*.test.js` passed 18/18; `npm.cmd run build` passed once with hash `29014db41af440e0` and 12 offline assets; `git diff --check` passed. Physical phone review remains with the owner.
 
+## Profile selector cleanup
+
+Release 0.1.8 removes the separate single-profile name display. The Profile selector now stays visible for one or multiple profiles, so the selected profile name appears once, inside the selector.
+
+Verification for release 0.1.8: `node --check src/app.js` and `node --check src/operations.js` passed; `node --test tests/*.test.js` passed 23/23; `npm.cmd run build` passed once with hash `24dd0ef255952bb6` and 13 offline assets; `git diff --check` passed. The change only removes the duplicate profile label; no phone-specific visual verification was performed.
+
 ## Profile personalization
 
 Verification for release 0.1.7: `node --check src/app.js` and `node --check src/operations.js` passed; `node --test tests/*.test.js` passed 23/23; `npm.cmd run build` passed once with hash `851e5e94dbe71867` and 13 offline assets; `git diff --check` passed.
