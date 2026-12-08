@@ -1,6 +1,6 @@
 # Take My Meds
 
-Take My Meds is an offline-first personal medication and treatment tracker. It is an organizational tool, not a medical decision system. The current **0.0.1 foundation preview** checks the PWA shell, installation, release updates, and synthetic local persistence. Medication tracking is not implemented yet.
+Take My Meds is an offline-first personal medication and treatment tracker. It is an organizational tool, not a medical decision system. Release 0.1.0 provides local profiles, treatment schedules, actual-use records, history, restrictions, backup and restore, and foreground reminders.
 
 ## Development
 
@@ -8,7 +8,7 @@ Requires Node.js 22 or newer. Run `npm run build`, then `npm run serve`; open `h
 
 ## Privacy and data
 
-The planned app has no account, backend, analytics, advertising, or external medication service. Records will remain in this browser's local storage unless explicitly exported. Browser storage can be cleared or evicted, and app data is origin-specific. Keep a backup when that feature is available. An exported file will contain personal medication information and is not encrypted by this app.
+The app has no account, backend, analytics, advertising, or external medication service. Records remain in IndexedDB in this browser unless explicitly exported. Browser storage can be cleared or evicted, and app data is origin-specific. Keep a private backup. An exported file contains personal information and is not encrypted by this app.
 
 Background alarms cannot be promised when a PWA is closed. Use a phone alarm as a dependable interim reminder.
 

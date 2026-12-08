@@ -1,7 +1,5 @@
 # Product requirements
 
-Personal local-first tracking for medications and treatments, including plans, actual use, instructions, history, and people in a household. The app organizes records; it does not diagnose, recommend, calculate prescribed doses, or decide medical safety.
+Take My Meds organizes personal medication and treatment records for a household. It supports plans, actual use, entered instructions, history, corrections, restrictions, backup, and foreground reminders. It does not diagnose, recommend medications or doses, calculate prescribed doses, or determine medical safety.
 
-Phone-first, accessible, installable PWA with offline use after initial caching. No account, backend, telemetry, advertising, or medication-data transmission. Primary areas: Today, Medications, History, Settings. Gate 0 is only the PWA foundation; medication features are gated on owner approval.
-
-See [DESIGN](DESIGN.md), [SAFETY_AND_PRIVACY](SAFETY_AND_PRIVACY.md), and [IMPLEMENTATION_PLAN](IMPLEMENTATION_PLAN.md) for behavior and sequencing.
+The app is a phone-first accessible PWA with offline use after initial caching and local IndexedDB persistence. No accounts, backend, telemetry, advertising, or medication-data transmission. Primary areas: Today, Medications, History, Settings. See [DESIGN](DESIGN.md), [SCHEDULING](SCHEDULING.md), [DATA_MODEL](DATA_MODEL.md), and [LIMITATIONS](LIMITATIONS.md).

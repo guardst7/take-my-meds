@@ -1,74 +1,135 @@
-import { RELEASE } from './release.js';
-const DB_NAME = 'take-my-meds-foundation-test';
-const STORE = 'markers';
-const $ = (id) => document.getElementById(id);
-$('release').textContent = RELEASE;
+import {RELEASE} from './release.js';
+import {openDatabase,STORES} from './database.js';
+import {initialize,createPerson,createTreatment,reviseTreatment,deactivateTreatment,archivePerson,saveAdministration,reviseAdministration,skipOccurrence,setPreference} from './operations.js';
+import {planned,localDate,zonedDayBounds,restrictionWarnings} from './schedule.js';
+import {exportBackup,restoreBackup} from './backup.js';
+import {validateBackup,canonicalDecimal} from './domain.js';
 
-function openDB() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'id' });
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
+const $=id=>document.getElementById(id),uid=()=>crypto.randomUUID(),
+ esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+ localInput=instant=>new Date(instant-new Date(instant).getTimezoneOffset()*60000).toISOString().slice(0,16),
+ deviceZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone;
+let db,D={},waiting,installPrompt=null,activePersonId='',editingTreatmentId=null,recordContext=null,voidId=null;
+const sounded=new Set();
+
+function request(r){return new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
+async function all(name){const tx=db.transaction(name,'readonly');return request(tx.objectStore(name).getAll());}
+async function refresh(){for(const n of Object.keys(STORES))D[n]=await all(n);activePersonId=$('profile').value||D.preferences.find(x=>x.key==='activePersonId')?.value||D.persons.find(x=>!x.isArchived)?.personId||'';render();}
+function person(){return activePersonId;}
+function treatmentRevisions(treatmentId){return D.treatmentRevisions.filter(r=>r.treatmentId===treatmentId).sort((a,b)=>a.effectiveFrom-b.effectiveFrom);}
+function currentRevision(treatmentId,at=Date.now()){return treatmentRevisions(treatmentId).filter(r=>r.effectiveFrom<=at).sort((a,b)=>b.effectiveFrom-a.effectiveFrom)[0]||null;}
+function treatmentRows(includeInactive=false){return D.treatments.filter(t=>t.personId===person()).map(t=>({t,r:currentRevision(t.treatmentId)})).filter(x=>x.r&&(includeInactive||x.r.isActive));}
+function treatmentForRevision(revisionId){const r=D.treatmentRevisions.find(x=>x.revisionId===revisionId),t=r&&D.treatments.find(x=>x.treatmentId===r.treatmentId);return {r,t};}
+function name(t){if(!t)return 'Treatment';if(t.kind==='activity')return t.activityName;const m=D.medications.find(x=>x.medicationId===t.medicationId);return `${m?.name||'Medication'}${m?.strength?` · ${m.strength}`:''}`;}
+function actualsForTreatment(treatmentId){const ids=new Set(treatmentRevisions(treatmentId).map(r=>r.revisionId));return D.administrations.filter(a=>ids.has(a.revisionId));}
+function scheduleLabel(schedules){return schedules.map(s=>s.type==='fixedTime'?`At ${s.wallClockTime}`:s.type==='fixedInterval'?`Every ${s.intervalMinutes/60} hours`:s.type==='actualInterval'?`Every ${s.intervalMinutes/60} hours after actual use`:'As needed').join(', ');}
+
+function render(){
+ const people=D.persons.filter(p=>!p.isArchived),select=$('profile'),previous=activePersonId;
+ select.replaceChildren(...people.map(p=>new Option(p.displayName,p.personId)));
+ if(people.some(p=>p.personId===previous))select.value=previous;else select.value=people[0]?.personId||'';
+ activePersonId=select.value;
+ $('profile-label').hidden=people.length<=1;$('single-profile').hidden=people.length!==1;$('single-profile').textContent=people[0]?.displayName||'';$('add-profile').hidden=false;
+ const rows=treatmentRows(),now=Date.now(),occurrences=rows.flatMap(({t,r})=>D.schedules.filter(s=>s.revisionId===r.revisionId).flatMap(s=>{
+   const [from,to]=s.type==='actualInterval'?[0,now+86400000]:zonedDayBounds(now,r.timeZone);
+   const actuals=actualsForTreatment(t.treatmentId).filter(a=>a.status==='recorded');
+   return planned(s,r,from,to,actuals).map(o=>({t,r,s,o}));
+ }));
+ $('today-date').textContent=new Intl.DateTimeFormat(undefined,{dateStyle:'full'}).format(new Date(now));
+ $('today-list').innerHTML=occurrences.sort((a,b)=>a.o.plannedTime-b.o.plannedTime).map(x=>{
+   const key=x.o.occurrenceKey,admin=D.administrations.find(a=>a.activeOccurrenceKey===key&&a.status==='recorded'),skip=D.skippedOccurrences.find(s=>s.activeOccurrenceKey===key&&!s.isRetracted),isDue=x.o.plannedTime<=now;
+   return `<article class="entry ${!admin&&!skip&&isDue?'due':''}"><div><b>${esc(name(x.t))}</b><div>${esc(x.r.quantity||'Quantity not entered')} ${esc(x.r.quantityUnit||'')} · Planned ${new Date(x.o.plannedTime).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}${admin?` · Recorded ${new Date(admin.actualTime).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})} (${esc(admin.actualQuantity||'')}${admin.quantityUnit?` ${esc(admin.quantityUnit)}`:''})`:skip?' · Skipped':' · Unrecorded'}</div><small>${esc(x.r.originalInstructions||'No instructions entered')}${x.r.timeZone!==deviceZone()?` · ${esc(x.r.timeZone)}`:''}</small></div>${!admin&&!skip?`<div class="entry-actions"><button data-record="${x.r.revisionId}" data-schedule="${x.s.scheduleId}" data-time="${x.o.plannedTime}">Record ${x.t.kind==='activity'?'completed':'actual use'}</button><button data-skip="${x.s.scheduleId}" data-time="${x.o.plannedTime}">Skip</button></div>`:''}</article>`;
+ }).join('')||'<p>No planned occurrences today.</p>';
+ const todayBounds=zonedDayBounds(now,deviceZone()),scheduledIds=new Set(occurrences.map(x=>x.o.occurrenceKey));
+ const recordedToday=D.administrations.filter(a=>a.status==='recorded'&&a.actualTime>=todayBounds[0]&&a.actualTime<todayBounds[1]&&!scheduledIds.has(a.activeOccurrenceKey)&&treatmentForRevision(a.revisionId).t?.personId===person()).sort((a,b)=>a.actualTime-b.actualTime);
+ $('today-recorded').innerHTML=recordedToday.map(a=>{const {t}=treatmentForRevision(a.revisionId);return `<article class="entry"><div><b>${esc(name(t))}</b><div>Recorded ${new Date(a.actualTime).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})} · ${esc(a.actualQuantity||'Quantity not entered')} ${esc(a.quantityUnit||'')}</div><small>${esc(a.notes||'No notes entered')}${a.plannedTime?` · Planned ${new Date(a.plannedTime).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}`:''}</small></div></article>`;}).join('')||'<p>No other actual records today.</p>';
+ const outstanding=occurrences.filter(x=>x.o.plannedTime<=now&&!D.administrations.some(a=>a.activeOccurrenceKey===x.o.occurrenceKey&&a.status==='recorded')&&!D.skippedOccurrences.some(s=>s.activeOccurrenceKey===x.o.occurrenceKey&&!s.isRetracted));
+ $('reminder-note').textContent=outstanding.length?`${outstanding.length} scheduled occurrence${outstanding.length===1?' is':'s are'} unrecorded. A plan does not confirm whether anything was taken.`:'No currently due unrecorded occurrences.';
+ const soundEnabled=D.preferences.find(p=>p.key==='soundReminders')?.value===true;$('sound-reminders').checked=soundEnabled;
+ if(soundEnabled&&!document.hidden)for(const x of outstanding){const key=x.o.occurrenceKey;if(!sounded.has(key)){sounded.add(key);playReminder();}}
+ const available=rows.filter(({t,r})=>D.schedules.some(s=>s.revisionId===r.revisionId&&s.type==='asNeeded')).map(({t,r})=>`<article class="entry"><div><b>${esc(name(t))}</b><div>As needed · ${esc(r.originalInstructions||'No instructions entered')}</div></div><button data-record="${r.revisionId}">Record actual use</button></article>`).join('');
+ $('available-list').innerHTML=available||'<p>No as-needed treatments entered.</p>';
+ const includeInactive=$('show-inactive').checked;
+ $('item-list').innerHTML=treatmentRows(includeInactive).map(({t,r})=>{
+   const schedules=D.schedules.filter(s=>s.revisionId===r.revisionId),last=actualsForTreatment(t.treatmentId).filter(a=>a.status==='recorded').sort((a,b)=>b.actualTime-a.actualTime)[0];
+   const quantity=r.quantity?`${r.quantity} ${r.quantityUnit||''}`:'Quantity not entered';
+   return `<article class="entry"><div><b>${esc(name(t))}</b><div>${esc(quantity)} · ${esc(scheduleLabel(schedules))}</div><small>${esc(r.originalInstructions||'No instructions entered')}${last?` · Last recorded ${new Date(last.actualTime).toLocaleString()}`:''}${!r.isActive?' · Inactive':''}</small></div><div class="entry-actions"><button data-revise="${t.treatmentId}">${r.isActive?'Edit':'Reactivate'}</button>${r.isActive?`<button data-record="${r.revisionId}">Record actual use</button><button data-deactivate="${t.treatmentId}">Deactivate</button>`:''}</div></article>`;
+ }).join('')||'<p>No medications or treatments yet. Add an entry to begin.</p>';
+ renderHistory();renderProfiles();$('release').textContent=RELEASE;$('settings-release').textContent=RELEASE;
 }
-async function markerAction(mode) {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, mode === 'read' ? 'readonly' : 'readwrite');
-    const store = tx.objectStore(STORE);
-    const saved = { id: 'owner-synthetic-check', label: 'Synthetic foundation marker', savedAt: new Date().toISOString() };
-    const req = mode === 'save' ? store.put(saved) : mode === 'clear' ? store.delete('owner-synthetic-check') : store.get('owner-synthetic-check');
-    let result;
-    req.onsuccess = () => { result = mode === 'read' ? req.result : mode === 'save' ? saved : null; };
-    req.onerror = () => reject(req.error);
-    tx.oncomplete = () => { db.close(); resolve(result); };
-    tx.onabort = () => { db.close(); reject(tx.error); };
-    tx.onerror = () => { db.close(); reject(tx.error); };
-  });
+function renderHistory(){
+ const date=$('history-date').value,extras=$('history-extras').checked;
+ const list=D.administrations.filter(a=>{const {t}=treatmentForRevision(a.revisionId);return t?.personId===person()&&(!date||localDate(a.actualTime,deviceZone())===date)&&(extras||a.status!=='voided');}).sort((a,b)=>b.actualTime-a.actualTime).map(a=>{
+   const {r,t}=treatmentForRevision(a.revisionId),changes=D.administrationAudit.filter(x=>x.administrationId===a.administrationId).sort((x,y)=>x.changedAt-y.changedAt);
+   return {actualTime:a.actualTime,html:`<article class="entry"><div><b>${esc(name(t))}</b><div>${new Date(a.actualTime).toLocaleString()} · ${esc(a.actualQuantity||'Quantity not entered')} ${esc(a.quantityUnit||'')}</div><small>${a.status==='voided'?'Voided':changes.length?'Corrected':''}${r?` · ${esc(r.originalInstructions||'No instructions entered')}`:''}</small><details><summary>Details${changes.length?` and ${changes.length} change(s)`:''}</summary><p>Recorded ${new Date(a.recordedAt).toLocaleString()}${a.plannedTime?` · Planned ${new Date(a.plannedTime).toLocaleString()}`:''}</p><p>${esc(a.notes||'No notes entered')}</p>${changes.map(c=>`<div class="audit"><b>${esc(c.operation)} · ${new Date(c.changedAt).toLocaleString()}</b><p>${esc(c.reason||'No reason entered')}</p><p>Before: ${esc(c.previousValues.actualQuantity||'')} ${esc(c.previousValues.quantityUnit||'')} · ${esc(c.previousValues.notes||'')}</p><p>After: ${esc(c.newValues.actualQuantity||'')} ${esc(c.newValues.quantityUnit||'')} · ${esc(c.newValues.notes||'')}</p></div>`).join('')}</details></div>${a.status==='recorded'?`<div class="entry-actions"><button data-correct="${a.administrationId}">Correct</button><button data-void="${a.administrationId}">Void</button></div>`:''}</article>`};
+ });
+ const grouped=new Map();for(const item of list){const key=localDate(item.actualTime,deviceZone());if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(item.html);}
+ const skips=extras?D.skippedOccurrences.filter(s=>!s.isRetracted&&(!date||localDate(s.plannedTime,deviceZone())===date)&&D.schedules.some(sc=>sc.scheduleId===s.scheduleId&&D.treatmentRevisions.some(r=>r.revisionId===sc.revisionId&&D.treatments.some(t=>t.treatmentId===r.treatmentId&&t.personId===person())))).map(s=>`<article class="entry"><div><b>Skipped occurrence</b><div>${new Date(s.plannedTime).toLocaleString()}</div><small>${esc(s.reason||'No note')}</small></div></article>`).join(''):'';
+ const groups=[...grouped].map(([day,items])=>`<section class="history-day"><h2>${new Date(`${day}T12:00:00`).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'})}</h2>${items.join('')}</section>`).join('');
+ $('history-list').innerHTML=groups+skips||'<p>No matching administration records.</p>';
 }
-function showMarker(value) {
-  $('marker').textContent = value ? `${value.label} · saved ${new Date(value.savedAt).toLocaleString()}` : 'No synthetic marker is saved.';
+function renderProfiles(){
+ $('profile-list').innerHTML=D.persons.map(p=>`<article class="entry"><div><b>${esc(p.displayName)}</b><small>${p.isArchived?'Archived':'Active'}${p.personId===person()?' · Selected':''}</small></div>${p.isArchived?'':`<button data-archive-person="${p.personId}" ${D.persons.filter(x=>!x.isArchived).length<2?'disabled title="Keep at least one active profile"':''}>Archive</button>`}</article>`).join('')||'<p>No profiles.</p>';
 }
-for (const [id, mode, message] of [['save', 'save', 'Synthetic marker saved locally.'], ['refresh', 'read', ''], ['clear', 'clear', 'Synthetic marker cleared.']]) {
-  $(id).addEventListener('click', async () => {
-    try {
-      const result = await markerAction(mode);
-      if (mode === 'read') showMarker(result); else { showMarker(mode === 'save' ? result : null); $('marker').textContent = message; }
-    } catch { $('marker').textContent = 'Local storage is unavailable in this browser.'; }
-  });
-}
-async function readiness() {
-  const reg = await navigator.serviceWorker?.getRegistration();
-  const cached = await caches.open(`take-my-meds-shell:${new URL('./', location.href).href}:${RELEASE}`).then((cache) => cache.match(new URL('./index.html', location.href))).catch(() => null);
-  const ok = Boolean(reg?.active && cached);
-  $('offline-status').textContent = ok ? 'App shell cached for offline use' : 'Preparing offline app shell…';
-  $('offline-dot').classList.toggle('ready', ok);
-  if (!ok) setTimeout(readiness, 1200);
-}
-let waitingWorker;
-async function checkUpdate() {
-  $('update-status').textContent = 'Checking for updates…';
-  try {
-    const reg = await navigator.serviceWorker.getRegistration();
-    if (!reg) throw new Error('Service worker is not registered.');
-    await reg.update();
-    if (reg.waiting) { waitingWorker = reg.waiting; $('apply-update').hidden = false; $('update-status').textContent = 'A complete update is ready to install.'; }
-    else { $('update-status').textContent = 'No newer release is available.'; }
-  } catch { $('update-status').textContent = 'Could not check for updates. Try again while online.'; }
-}
-$('check-update').addEventListener('click', checkUpdate);
-$('apply-update').addEventListener('click', () => { if (waitingWorker) waitingWorker.postMessage({ type: 'ACTIVATE_UPDATE' }); });
-navigator.serviceWorker?.addEventListener('controllerchange', () => location.reload());
-navigator.serviceWorker?.register('./sw.js', { scope: './' }).then((reg) => {
-  if (reg.waiting) { waitingWorker = reg.waiting; $('apply-update').hidden = false; $('update-status').textContent = 'A complete update is ready to install.'; }
-  reg.addEventListener('updatefound', () => {
-    const worker = reg.installing;
-    worker?.addEventListener('statechange', () => { if (worker.state === 'installed' && navigator.serviceWorker.controller) { waitingWorker = worker; $('apply-update').hidden = false; $('update-status').textContent = 'A complete update is ready to install.'; } });
-  });
-  readiness();
-}).catch(() => { $('offline-status').textContent = 'Offline caching could not start.'; });
-let installPrompt;
-window.addEventListener('beforeinstallprompt', (event) => { event.preventDefault(); installPrompt = event; $('install').hidden = false; });
-$('install').addEventListener('click', async () => { if (!installPrompt) return; await installPrompt.prompt(); installPrompt = null; $('install').hidden = true; });
-window.addEventListener('online', readiness);
+function playReminder(){try{const ctx=new AudioContext(),osc=ctx.createOscillator(),gain=ctx.createGain();osc.frequency.value=660;gain.gain.value=.045;osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.12);osc.onended=()=>ctx.close();}catch{}}
+
+function show(view){document.querySelectorAll('[data-view]').forEach(x=>x.hidden=x.dataset.view!==view);document.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-current',x.dataset.tab===view?'page':'false'));}
+function setScheduleFields(){const f=$('item-form'),type=f.elements.schedule.value,kind=f.elements.kind.value;$('product-fields').hidden=kind!=='medication';$('fixed-fields').hidden=type!=='fixedTime';$('interval-fields').hidden=!['fixedInterval','actualInterval'].includes(type);$('schedule-help').textContent=type==='actualInterval'?'The next planned time follows the latest recorded actual use. A skipped event does not move that starting point.':type==='fixedInterval'?'Fixed intervals use elapsed time from the entered starting point and do not shift when an event is late.':'Planned times use the selected time zone. Passing a time never marks a dose taken.';$('period-hours-field').hidden=f.elements.limitPeriodType.value!=='rollingHours';}
+function currentTreatment(id){return D.treatments.find(t=>t.treatmentId===id);}
+function openAdd(){const f=$('item-form');f.reset();editingTreatmentId=null;f.elements.editing.value='';f.elements.treatmentId.value='';f.elements.kind.disabled=false;f.elements.name.readOnly=false;f.elements.strength.readOnly=false;f.elements.dosageForm.readOnly=false;f.elements.schedule.disabled=false;$('item-title').textContent='Add medication or treatment';$('item-error').textContent='';const z=deviceZone();f.elements.timeZone.value=z;f.elements.startDate.value=localDate(Date.now(),z);f.elements.anchor.value=localInput(Date.now());setScheduleFields();$('item-dialog').showModal();}
+function openEdit(id){const t=currentTreatment(id),r=t&&currentRevision(id),f=$('item-form');if(!t||!r)return;editingTreatmentId=id;f.reset();f.elements.editing.value='yes';f.elements.treatmentId.value=id;f.elements.kind.value=t.kind;f.elements.kind.disabled=true;f.elements.name.value=t.kind==='activity'?t.activityName:(D.medications.find(m=>m.medicationId===t.medicationId)?.name||'');f.elements.name.readOnly=true;f.elements.strength.value=D.medications.find(m=>m.medicationId===t.medicationId)?.strength||'';f.elements.dosageForm.value=D.medications.find(m=>m.medicationId===t.medicationId)?.dosageForm||'';f.elements.strength.readOnly=true;f.elements.dosageForm.readOnly=true;f.elements.quantity.value=r.quantity||'';f.elements.unit.value=r.quantityUnit||'';f.elements.instructions.value=r.originalInstructions||'';f.elements.notes.value=r.notes||'';f.elements.startDate.value=r.startDate;f.elements.endDate.value=r.endDate||'';f.elements.timeZone.value=r.timeZone;f.elements.minInterval.value=r.minimumIntervalMinutes||'';f.elements.maximumQuantity.value=r.maximumQuantity||'';f.elements.maximumQuantityUnit.value=r.maximumQuantityUnit||'';f.elements.limitPeriodType.value=r.limitPeriodType||'';f.elements.limitPeriodHours.value=r.limitPeriodHours||'';const ss=D.schedules.filter(s=>s.revisionId===r.revisionId),s=ss[0];f.elements.schedule.value=s?.type||'asNeeded';f.elements.schedule.disabled=false;f.elements.times.value=ss.filter(x=>x.type==='fixedTime').map(x=>x.wallClockTime).join(', ');const days=ss.filter(x=>x.type==='fixedTime').reduce((a,x)=>a|x.daysOfWeek,0);for(const c of f.querySelectorAll('[name="days"]'))c.checked=!!(days&(1<<Number(c.value)));if(s?.intervalMinutes)f.elements.hours.value=s.intervalMinutes/60;f.elements.anchor.value=localInput(s?.anchorTime||Date.now());$('item-title').textContent='Edit treatment instructions';$('item-help').textContent='Saving adds a new effective revision. Earlier instructions and history are retained. Product identity stays attached to this treatment.';$('item-error').textContent='';setScheduleFields();$('item-dialog').showModal();}
+function buildSchedules(f,revisionId,now){const type=f.elements.schedule.value;if(type==='fixedTime'){const times=[...new Set(f.elements.times.value.split(',').map(x=>x.trim()).filter(Boolean))],days=[...f.querySelectorAll('[name="days"]:checked')].reduce((m,c)=>m|(1<<Number(c.value)),0);if(!times.length||!days||times.some(t=>!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)))throw Error('Enter valid 24-hour times and select at least one day.');return times.map(wallClockTime=>({scheduleId:uid(),revisionId,type,wallClockTime,daysOfWeek:days,createdAt:now}));}const row={scheduleId:uid(),revisionId,type,createdAt:now};if(type==='fixedInterval'||type==='actualInterval'){const hours=Number(f.elements.hours.value),anchor=f.elements.anchor.value?new Date(f.elements.anchor.value).getTime():now;if(!Number.isFinite(hours)||hours<=0||!Number.isFinite(anchor)||anchor>now)throw Error('Enter a positive interval and a starting time that has occurred.');row.intervalMinutes=Math.round(hours*60);if(!Number.isInteger(row.intervalMinutes)||row.intervalMinutes<1)throw Error('Interval must be at least one minute.');row.anchorTime=anchor;}return [row];}
+
+$('add-item').onclick=openAdd;
+$('item-form').elements.kind.addEventListener('change',setScheduleFields);
+$('item-form').elements.schedule.addEventListener('change',setScheduleFields);
+$('item-form').elements.limitPeriodType.addEventListener('change',setScheduleFields);
+$('item-form').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,now=Date.now(),zone=f.elements.timeZone.value.trim();$('item-error').textContent='';try{
+ const kind=editingTreatmentId?currentTreatment(editingTreatmentId).kind:f.elements.kind.value,nameValue=f.elements.name.value.trim();if(!nameValue)throw Error('Enter a name.');const qty=canonicalDecimal(f.elements.quantity.value.trim()),max=canonicalDecimal(f.elements.maximumQuantity.value.trim());if(f.elements.quantity.value.trim()&&!qty)throw Error('Enter a valid positive decimal quantity.');if(f.elements.maximumQuantity.value.trim()&&!max)throw Error('Enter a valid positive decimal maximum quantity.');
+ const treatmentId=editingTreatmentId||uid(),revisionId=uid(),prior=editingTreatmentId&&currentRevision(treatmentId),scheduleRows=buildSchedules(f,revisionId,now),endDate=f.elements.endDate.value||null,startDate=f.elements.startDate.value;if(!startDate||(endDate&&endDate<startDate))throw Error('Check the treatment start and end dates.');
+ const revision={revisionId,treatmentId,revisionNumber:prior?(prior.revisionNumber+1):1,effectiveFrom:now,isActive:true,quantity:qty,quantityUnit:f.elements.unit.value.trim()||null,originalInstructions:f.elements.instructions.value.trim(),notes:f.elements.notes.value.trim(),startDate,endDate,timeZone:zone,minimumIntervalMinutes:f.elements.minInterval.value?Number(f.elements.minInterval.value):null,maximumQuantity:max,maximumQuantityUnit:max?(f.elements.maximumQuantityUnit.value.trim()||f.elements.unit.value.trim()||null):null,limitPeriodType:max?(f.elements.limitPeriodType.value||null):null,limitPeriodHours:max&&f.elements.limitPeriodType.value==='rollingHours'?Number(f.elements.limitPeriodHours.value):null,createdAt:now};
+ if(max&&(!revision.maximumQuantityUnit||!revision.limitPeriodType||revision.limitPeriodType==='rollingHours'&&!revision.limitPeriodHours))throw Error('Complete the entered quantity limit, unit, and period.');
+ if(editingTreatmentId){const oldSchedules=D.schedules.filter(s=>s.revisionId===prior.revisionId);if(scheduleRows[0].type==='fixedInterval'||scheduleRows[0].type==='actualInterval'){const old=oldSchedules[0];if(old&&old.type===scheduleRows[0].type&&!f.elements.anchor.value)scheduleRows[0].anchorTime=old.anchorTime;}await reviseTreatment(db,treatmentId,revision,scheduleRows,person());}
+ else{const personRecord=D.persons.find(p=>p.personId===person());if(!personRecord)throw Error('Select an active profile first.');let medication=null;if(kind==='medication'){const strength=f.elements.strength.value.trim()||null,dosageForm=f.elements.dosageForm.value.trim()||null;medication=D.medications.find(m=>!m.isArchived&&m.name.toLocaleLowerCase()===nameValue.toLocaleLowerCase()&&m.strength===strength&&m.dosageForm===dosageForm)||{medicationId:uid(),name:nameValue,strength,dosageForm,createdAt:now,isArchived:false};}const treatment={treatmentId,personId:personRecord.personId,kind,medicationId:kind==='medication'?medication.medicationId:null,activityName:kind==='activity'?nameValue:null,createdAt:now};await createTreatment(db,{person:personRecord,medication,treatment,revision,schedules:scheduleRows});}
+ $('item-dialog').close();await refresh();
+ }catch(err){$('item-error').textContent=err.message||'Could not save this treatment.';}};
+
+function openRecord(revisionId,scheduleId=null,plannedTime=null,administration=null){const {r,t}=treatmentForRevision(revisionId);if(!r||!t)return;const skip=scheduleId&&D.skippedOccurrences.find(x=>x.activeOccurrenceKey===`${scheduleId}:${plannedTime}`&&!x.isRetracted);if(skip&&!confirm('This occurrence is marked skipped. Confirm that an administration actually occurred?'))return;recordContext={revisionId,scheduleId,plannedTime,skipId:skip?.skipId,administration};const f=$('record-form');f.reset();f.elements.administrationId.value=administration?.administrationId||'';f.elements.actualTime.value=localInput(administration?.actualTime||Date.now());f.elements.actualQuantity.value=administration?.actualQuantity||r.quantity||'';f.elements.quantityUnit.value=administration?.quantityUnit||r.quantityUnit||'';f.elements.notes.value=administration?.notes||'';$('record-title').textContent=administration?'Correct administration record':'Record actual use';$('correction-reason-label').hidden=!administration;$('record-context').textContent=`${D.persons.find(p=>p.personId===t.personId)?.displayName||''} · ${name(t)}${plannedTime?` · Planned ${new Date(plannedTime).toLocaleString()}`:''} · ${r.originalInstructions||'No instructions entered'}`;$('record-error').textContent='';updateWarnings();$('record-dialog').showModal();}
+function recordWarnings(){if(!recordContext)return[];const {r,t}=treatmentForRevision(recordContext.revisionId);if(!r||!t)return[];const input=$('record-form'),parsed=new Date(input.elements.actualTime.value),quantity=canonicalDecimal(input.elements.actualQuantity.value.trim()),unit=input.elements.quantityUnit.value.trim();if(!Number.isFinite(parsed.getTime()))return[];const actuals=actualsForTreatment(t.treatmentId).filter(a=>a.administrationId!==recordContext.administration?.administrationId);return restrictionWarnings(r,actuals,parsed.getTime(),quantity,unit);}
+function updateWarnings(){const warnings=recordWarnings(),box=$('restriction-warning');box.hidden=!warnings.length;box.textContent=[...warnings,'Comparisons use only records stored here and do not determine whether medication use is safe.'].join(' ');}
+$('record-form').addEventListener('input',updateWarnings);
+$('record-form').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,context=recordContext;if(!context)return;const qText=f.elements.actualQuantity.value.trim(),q=canonicalDecimal(qText),instant=new Date(f.elements.actualTime.value),now=Date.now();$('record-error').textContent='';try{if(!Number.isFinite(instant.getTime())||instant.getTime()>now)throw Error('Enter an actual date and time that has occurred.');if(qText&&!q)throw Error('Enter a positive decimal quantity.');const {r,t}=treatmentForRevision(context.revisionId);if(t.kind==='medication'&&(!q||!f.elements.quantityUnit.value.trim()))throw Error('Medication records need the positive quantity and unit that actually occurred.');const time=instant.getTime(),zone=deviceZone(),base={actualTime:time,actualTimeZone:zone,actualOffsetMinutes:-new Date(time).getTimezoneOffset(),actualQuantity:q,quantityUnit:f.elements.quantityUnit.value.trim()||null,notes:f.elements.notes.value.trim()};
+ if(context.administration){const reason=f.elements.reason.value.trim();if(!reason)throw Error('Enter a reason for this correction.');await reviseAdministration(db,context.administration.administrationId,{...base},reason);}
+ else await saveAdministration(db,{administrationId:uid(),revisionId:context.revisionId,...base,recordedAt:now,updatedAt:now,scheduleId:context.scheduleId,plannedTime:context.plannedTime,occurrenceKey:context.scheduleId?`${context.scheduleId}:${context.plannedTime}`:null,submissionId:uid(),expectedPersonId:person(),confirmSkipRetraction:!!context.skipId});
+ $('record-dialog').close();recordContext=null;await refresh();
+ }catch(err){$('record-error').textContent=err.message||'Record was not saved.';}};
+
+function openSkip(scheduleId,plannedTime){const s=D.schedules.find(x=>x.scheduleId===scheduleId);if(!s)return;$('skip-form').reset();$('skip-form').elements.scheduleId.value=scheduleId;$('skip-form').elements.plannedTime.value=plannedTime;$('skip-context').textContent=`${new Date(plannedTime).toLocaleString()} · ${name(treatmentForRevision(s.revisionId).t)}`;$('skip-error').textContent='';$('skip-dialog').showModal();}
+$('skip-form').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;try{const scheduleId=f.elements.scheduleId.value,s=D.schedules.find(x=>x.scheduleId===scheduleId);await skipOccurrence(db,{skipId:uid(),scheduleId,plannedTime:Number(f.elements.plannedTime.value),reason:f.elements.reason.value.trim(),expectedPersonId:person()});$('skip-dialog').close();await refresh();}catch(err){$('skip-error').textContent=err.message||'Skip was not saved.';}};
+
+$('today-list').addEventListener('click',e=>{const rec=e.target.closest('[data-record]'),skip=e.target.closest('[data-skip]');if(rec)openRecord(rec.dataset.record,rec.dataset.schedule||null,rec.dataset.time?Number(rec.dataset.time):null);if(skip)openSkip(skip.dataset.skip,Number(skip.dataset.time));});
+$('available-list').addEventListener('click',e=>{const b=e.target.closest('[data-record]');if(b)openRecord(b.dataset.record);});
+$('item-list').addEventListener('click',async e=>{const edit=e.target.closest('[data-revise]'),rec=e.target.closest('[data-record]'),deactivate=e.target.closest('[data-deactivate]');if(edit){openEdit(edit.dataset.revise);return;}if(rec){openRecord(rec.dataset.record);return;}if(deactivate){if(!confirm('Deactivate this treatment? Existing records and instructions will be retained.'))return;try{await deactivateTreatment(db,deactivate.dataset.deactivate,person());await refresh();}catch(err){alert(`Could not deactivate treatment: ${err.message}`);}}});
+$('history-list').addEventListener('click',e=>{const c=e.target.closest('[data-correct]'),v=e.target.closest('[data-void]');if(c){const a=D.administrations.find(x=>x.administrationId===c.dataset.correct);if(a)openRecord(a.revisionId,null,null,a);return;}if(v){const a=D.administrations.find(x=>x.administrationId===v.dataset.void);if(!a)return;voidId=a.administrationId;$('void-context').textContent=`${name(treatmentForRevision(a.revisionId).t)} · ${new Date(a.actualTime).toLocaleString()}`;$('void-form').reset();$('void-error').textContent='';$('void-dialog').showModal();}});
+$('void-form').onsubmit=async e=>{e.preventDefault();try{await reviseAdministration(db,voidId,{},new FormData(e.currentTarget).get('reason').trim(),true);$('void-dialog').close();await refresh();}catch(err){$('void-error').textContent=err.message||'Could not void record.';}};
+
+$('add-profile').onclick=()=>{$('profile-form').reset();$('profile-error').textContent='';$('profile-dialog').showModal();};
+$('profile-form').onsubmit=async e=>{e.preventDefault();try{const p=await createPerson(db,new FormData(e.currentTarget).get('name'));await setPreference(db,'activePersonId',p.personId);$('profile-dialog').close();activePersonId=p.personId;await refresh();}catch(err){$('profile-error').textContent=err.message||'Profile was not saved.';}};
+$('profile').addEventListener('change',async e=>{activePersonId=e.target.value;await setPreference(db,'activePersonId',activePersonId);render();});
+$('profile-list').addEventListener('click',async e=>{const b=e.target.closest('[data-archive-person]');if(!b||b.disabled)return;if(!confirm('Archive this profile? Its treatments and history will be retained.'))return;try{await archivePerson(db,b.dataset.archivePerson);if(b.dataset.archivePerson===person()){const next=D.persons.find(p=>!p.isArchived&&p.personId!==person());if(next)await setPreference(db,'activePersonId',next.personId);}await refresh();}catch(err){alert(`Could not archive profile: ${err.message}`);}});
+
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>show(b.dataset.tab)));
+document.addEventListener('click',e=>{const close=e.target.closest('[data-close]');if(close)$(close.dataset.close)?.close();});
+$('show-inactive').addEventListener('change',render);$('history-date').addEventListener('change',renderHistory);$('history-extras').addEventListener('change',renderHistory);
+$('sound-reminders').addEventListener('change',async e=>{await setPreference(db,'soundReminders',e.target.checked);render();});
+$('export').onclick=async()=>{try{const data=await exportBackup(db),blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='take-my-meds-backup.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('backup-status').textContent='Backup exported. Store the file somewhere private.';}catch(err){$('backup-status').textContent=`Backup export failed: ${err.message}`;}};
+$('import').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{if(file.size>10485760)throw Error('Backup exceeds the 10 MB limit.');const data=JSON.parse(await file.text()),check=validateBackup(data,Object.keys(STORES));if(!check.ok)throw Error(check.error);const counts=Object.entries(data.records).map(([k,v])=>`${k}: ${v.length}`).join('\n');if(!confirm(`Replace all local records with this backup?\n\n${counts}\n\nThe file contains personal information and is not encrypted.`))return;await restoreBackup(db,data);await refresh();$('backup-status').textContent='Backup restored successfully.';}catch(err){$('backup-status').textContent=`Backup was not restored: ${err.message}`;}finally{e.target.value='';}};
+
+async function checkUpdate(){try{const reg=await navigator.serviceWorker.getRegistration();await reg?.update();waiting=reg?.waiting||null;if(waiting){$('apply-update').hidden=false;$('update-status').textContent='A complete update is ready.';}else $('update-status').textContent='No newer release is available.';}catch{$('update-status').textContent='Could not check for updates.';}}
+$('check-update').onclick=checkUpdate;$('apply-update').onclick=()=>waiting?.postMessage({type:'ACTIVATE_UPDATE'});
+navigator.serviceWorker?.addEventListener('controllerchange',()=>location.reload());
+navigator.serviceWorker?.register('./sw.js',{scope:'./'}).then(async()=>{ $('offline-status').textContent='Offline app shell ready';$('offline-detail').textContent='Offline app shell ready. First load requires a network connection.'; }).catch(()=>{$('offline-status').textContent='Offline app shell unavailable';$('offline-detail').textContent='Service worker registration failed.';});
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('install-app').textContent='Install app';});$('install-app').onclick=async()=>{if(!installPrompt){$('install-help').showModal();return;}try{await installPrompt.prompt();await installPrompt.userChoice;}finally{installPrompt=null;}};window.addEventListener('appinstalled',()=>{$('install-status').textContent='App installed';});
+async function boot(){db=await openDatabase();await initialize(db);D.preferences=await all('preferences');activePersonId=D.preferences.find(p=>p.key==='activePersonId')?.value||'';await refresh();show('today');}
+boot().catch(err=>{console.error(err);$('today-list').textContent='Local database unavailable. Existing records were not changed.';});
+window.addEventListener('focus',()=>db&&refresh());document.addEventListener('visibilitychange',()=>{if(!document.hidden&&db)refresh();});setInterval(()=>{if(!document.hidden&&db)render();},60000);

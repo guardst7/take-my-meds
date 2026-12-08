@@ -1,8 +1,13 @@
 # Implementation sequence
 
-1. Gate 0: PWA foundation, local synthetic marker, release update preservation, deploy 0.0.1 and 0.0.2. Stop for owner phone confirmation and approval.
-2. Essential tracking: personal profile, manual entry/instructions, fixed, interval and as-needed schedules, Today, actual administration capture, history, persistence.
-3. Integrity and usability: revisions, corrections, duplicate prevention, retrospective records, skipped administrations, factual entered-restriction warnings, backup/restore.
-4. Additional profiles/caregiver workflows, other treatments, foreground reminders, refinements.
+1. Replace insufficient design notes with the approved schema, schedule semantics, screen behavior, architecture, and acceptance plan.
+2. Implement schema v1 and transaction-only operations with logical foreign-key and uniqueness checks.
+3. Implement exact decimal rules, schedule generation, revision/date applicability, and informational restriction comparisons.
+4. Implement default/additional profiles and medication/activity management with immutable treatment revisions.
+5. Implement actual use capture, retrospective records, history, correction/void audit, and skip/retraction.
+6. Complete Today, Medications, History, Settings, responsive/accessibility states, and foreground reminders.
+7. Implement versioned backup export and validated atomic full replacement restore.
+8. Verify domain, IndexedDB, browser workflows, offline, and release-cache integration with synthetic records.
+9. Update handoff, release as 0.1.0, run release build, commit to `main`, and push for the existing Pages workflow.
 
-No OCR, medication database, interactions, cloud sync, or push before reliable manual entry and approval.
+Do not add OCR, cloud sync, external medication catalogues, interaction analysis, or backend reminders. Preserve the verified static PWA and do not add framework, ORM, or other dependency where browser-native features suffice.
