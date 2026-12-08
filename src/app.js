@@ -1,6 +1,6 @@
 import {RELEASE} from './release.js';
 import {openDatabase,STORES} from './database.js';
-import {initialize,createPerson,createTreatment,reviseTreatment,deactivateTreatment,archivePerson,saveAdministration,reviseAdministration,skipOccurrence,setPreference} from './operations.js';
+import {initialize,createPerson,renamePerson,createTreatment,reviseTreatment,deactivateTreatment,archivePerson,saveAdministration,reviseAdministration,skipOccurrence,setPreference} from './operations.js';
 import {planned,localDate,zonedDayBounds,restrictionWarnings} from './schedule.js';
 import {exportBackup,restoreBackup} from './backup.js';
 import {validateBackup,canonicalDecimal} from './domain.js';
@@ -72,7 +72,7 @@ function renderHistory(){
  $('history-list').innerHTML=groups+skips||'<p>No matching administration records.</p>';
 }
 function renderProfiles(){
- $('profile-list').innerHTML=D.persons.map(p=>`<article class="entry"><div><b>${esc(p.displayName)}</b><small>${p.isArchived?'Archived':'Active'}${p.personId===person()?' · Selected':''}</small></div>${p.isArchived?'':`<button data-archive-person="${p.personId}" ${D.persons.filter(x=>!x.isArchived).length<2?'disabled title="Keep at least one active profile"':''}>Archive</button>`}</article>`).join('')||'<p>No profiles.</p>';
+ $('profile-list').innerHTML=D.persons.map(p=>`<article class="entry"><div><b>${esc(p.displayName)}</b><small>${p.isArchived?'Archived':'Active'}${p.personId===person()?' · Selected':''}</small></div><div class="entry-actions"><button data-rename-person="${p.personId}">Rename</button>${p.isArchived?'':`<button data-archive-person="${p.personId}" ${D.persons.filter(x=>!x.isArchived).length<2?'disabled title="Keep at least one active profile"':''}>Archive</button>`}</div></article>`).join('')||'<p>No profiles.</p>';
 }
 function playReminder(){try{const ctx=new AudioContext(),osc=ctx.createOscillator(),gain=ctx.createGain();osc.frequency.value=660;gain.gain.value=.045;osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.12);osc.onended=()=>ctx.close();}catch{}}
 
@@ -116,10 +116,10 @@ $('item-list').addEventListener('click',async e=>{const edit=e.target.closest('[
 $('history-list').addEventListener('click',e=>{const c=e.target.closest('[data-correct]'),v=e.target.closest('[data-void]');if(c){const a=D.administrations.find(x=>x.administrationId===c.dataset.correct);if(a)openRecord(a.revisionId,null,null,a);return;}if(v){const a=D.administrations.find(x=>x.administrationId===v.dataset.void);if(!a)return;voidId=a.administrationId;$('void-context').textContent=`${name(treatmentForRevision(a.revisionId).t)} · ${new Date(a.actualTime).toLocaleString()}`;$('void-form').reset();$('void-error').textContent='';$('void-dialog').showModal();}});
 $('void-form').onsubmit=async e=>{e.preventDefault();try{await reviseAdministration(db,voidId,{},new FormData(e.currentTarget).get('reason').trim(),true);$('void-dialog').close();await refresh();}catch(err){$('void-error').textContent=err.message||'Could not void record.';}};
 
-$('add-profile').onclick=()=>{$('profile-form').reset();$('profile-error').textContent='';$('profile-dialog').showModal();};
-$('profile-form').onsubmit=async e=>{e.preventDefault();try{const p=await createPerson(db,new FormData(e.currentTarget).get('name'));await setPreference(db,'activePersonId',p.personId);$('profile-dialog').close();activePersonId=p.personId;await refresh();}catch(err){$('profile-error').textContent=err.message||'Profile was not saved.';}};
+$('add-profile').onclick=()=>{$('profile-form').reset();$('profile-title').textContent='Add profile';$('profile-save').textContent='Save profile';$('profile-error').textContent='';$('profile-dialog').showModal();};
+$('profile-form').onsubmit=async e=>{e.preventDefault();const form=e.currentTarget,personId=form.elements.personId.value,nameValue=form.elements.name.value;try{if(personId)await renamePerson(db,personId,nameValue);else{const p=await createPerson(db,nameValue);await setPreference(db,'activePersonId',p.personId);activePersonId=p.personId;}$('profile-dialog').close();await refresh();}catch(err){$('profile-error').textContent=err.message||'Profile was not saved.';}};
 $('profile').addEventListener('change',async e=>{activePersonId=e.target.value;await setPreference(db,'activePersonId',activePersonId);render();});
-$('profile-list').addEventListener('click',async e=>{const b=e.target.closest('[data-archive-person]');if(!b||b.disabled)return;if(!confirm('Archive this profile? Its treatments and history will be retained.'))return;try{await archivePerson(db,b.dataset.archivePerson);if(b.dataset.archivePerson===person()){const next=D.persons.find(p=>!p.isArchived&&p.personId!==person());if(next)await setPreference(db,'activePersonId',next.personId);}await refresh();}catch(err){alert(`Could not archive profile: ${err.message}`);}});
+$('profile-list').addEventListener('click',async e=>{const rename=e.target.closest('[data-rename-person]'),archive=e.target.closest('[data-archive-person]');if(rename){const p=D.persons.find(x=>x.personId===rename.dataset.renamePerson);if(!p)return;const form=$('profile-form');form.reset();form.elements.personId.value=p.personId;form.elements.name.value=p.displayName;$('profile-title').textContent='Rename profile';$('profile-save').textContent='Save name';$('profile-error').textContent='';$('profile-dialog').showModal();return;}if(!archive||archive.disabled)return;if(!confirm('Archive this profile? Its treatments and history will be retained.'))return;try{await archivePerson(db,archive.dataset.archivePerson);if(archive.dataset.archivePerson===person()){const next=D.persons.find(p=>!p.isArchived&&p.personId!==person());if(next)await setPreference(db,'activePersonId',next.personId);}await refresh();}catch(err){alert(`Could not archive profile: ${err.message}`);}});
 
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>show(b.dataset.tab)));
 document.addEventListener('click',e=>{const close=e.target.closest('[data-close]');if(close)$(close.dataset.close)?.close();});

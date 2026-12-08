@@ -46,6 +46,12 @@ Release `0.1.1` hides the install action when running in standalone installed di
 
 Release 0.1.2 updates medication-entry labels and inline examples to map product name, printed strength, form, amount/unit per use, and pharmacy directions to the bottle. It explains that verbatim directions are stored separately from the app schedule, and renames date and restriction fields in plain language. No data model or schedule behavior changed. `node --check src/app.js` passed; `node --test tests/*.test.js` passed 18/18; `npm.cmd run build` passed once with hash `29014db41af440e0` and 12 offline assets; `git diff --check` passed. Physical phone review remains with the owner.
 
+## Profile personalization
+
+Verification for release 0.1.7: `node --check src/app.js` and `node --check src/operations.js` passed; `node --test tests/*.test.js` passed 23/23; `npm.cmd run build` passed once with hash `851e5e94dbe71867` and 13 offline assets; `git diff --check` passed.
+
+Release 0.1.7 makes the starter profile and any other profile renameable from Settings > Profiles. Rename changes only the display name; it preserves the person ID and linked treatment/history records. The profile copy now explains that each profile stores a separate person's records. Build and verification results are recorded after the release build.
+
 ## Automatic update checks
 
 Verification for release 0.1.6: `node --check src/app.js` passed; `node --test tests/*.test.js` passed 23/23; `npm.cmd run build` passed once with hash `d3a2cc9391337c8f` and 13 offline assets; `git diff --check` passed.
