@@ -1,0 +1,13 @@
+{
+  "name": "take-my-meds",
+  "version": "0.0.1",
+  "private": true,
+  "license": "PolyForm-Strict-1.0.0",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && node scripts/serve.mjs",
+    "serve": "node scripts/serve.mjs"
+  }
+}

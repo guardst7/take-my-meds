@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#eef5ef">
+  <meta name="description" content="A private, offline-ready medication tracking app. Foundation preview.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/meds.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <title>Take My Meds</title>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="./" aria-label="Take My Meds home"><span class="brand-icon" aria-hidden="true">＋</span><span>Take My Meds</span></a><button id="install" class="quiet" hidden>Install app</button></header>
+  <main>
+    <section class="hero" aria-labelledby="title"><p class="eyebrow">FOUNDATION PREVIEW · RELEASE <span id="release">loading…</span></p><h1 id="title">A dependable foundation,<br>before medication tracking.</h1><p>This is a foundation test. Medication tracking is not ready yet. This preview checks installation, offline access, updates, and local-only storage.</p><div class="status-row"><span class="dot" id="offline-dot"></span><span id="offline-status" role="status">Checking offline readiness…</span></div></section>
+    <section class="panel" aria-labelledby="test-title"><div class="panel-heading"><div><p class="eyebrow">TEMPORARY FOUNDATION CHECK</p><h2 id="test-title">Local persistence test</h2></div><span class="lock" aria-hidden="true">⌂</span></div><p class="muted">A synthetic marker is saved only in this browser on this device. It is separate from the future medication records.</p><div class="actions"><button id="save" class="primary">Save synthetic marker</button><button id="refresh" class="secondary">View saved marker</button><button id="clear" class="text-button">Clear marker</button></div><div id="marker" class="marker" role="status" aria-live="polite">No marker loaded.</div></section>
+    <section class="panel update-panel" aria-labelledby="update-title"><div><p class="eyebrow">RELEASE MANAGEMENT</p><h2 id="update-title">Application updates</h2><p class="muted">Check for a new release. An update is offered only after its complete app shell has been cached.</p><div class="actions"><button id="check-update" class="secondary">Check for updates</button><button id="apply-update" class="primary" hidden>Install update</button></div><p id="update-status" role="status" aria-live="polite"></p></div></section>
+    <aside class="notice"><strong>Not for medication decisions.</strong> This preview does not track medications and must not be used to decide whether or when to take medicine.</aside>
+  </main>
+  <footer>Private by design · No account · No analytics · Works offline after setup</footer>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

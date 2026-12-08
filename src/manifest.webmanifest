@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Take My Meds",
+  "short_name": "Take My Meds",
+  "description": "A private, offline-ready medication tracking app.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eef5ef",
+  "theme_color": "#eef5ef",
+  "icons": [
+    { "src": "./icons/meds.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
